@@ -1,0 +1,15 @@
+{
+  "servers": {
+    "preverix-mcp": {
+      "command": "C:\\Users\\Usuario\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe",
+      "args": ["mcp/servidor.py"],
+      "env": {
+        "DB_HOST": "127.0.0.1",
+        "DB_PORT": "3307",
+        "DB_USER": "preverix_mcp",
+        "DB_PASSWORD": "PreverixMCP2026!",
+        "DB_NAME": "preverix_db"
+      }
+    }
+  }
+}
