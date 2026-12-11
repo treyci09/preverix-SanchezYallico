@@ -1,6 +1,6 @@
 <?php
 // app/verificador.php
-// Verificador determinista de 8 reglas (VR-1 a VR-8) para el Día 4 de PREVERIX
+// Verificador determinista de 9 reglas (VR-1 a VR-9) para el Día 4 de PREVERIX
 
 /**
  * VR-1: Validación de esquema JSON y tipos permitidos.
@@ -141,6 +141,24 @@ function registrar_vr8_descarte(PDO $pdo, int $fuente_id, string $regla, string 
 }
 
 /**
+ * VR-9: Descarta y registra toda afirmación cuyo valor o texto literal contenga
+ * un correo electrónico o un número de celular (incluyendo enmascarados como 9XX XXX XXX).
+ */
+function verificar_vr9_contacto_personal(array $item): array {
+    $valor = (string)($item['valor'] ?? '');
+    $literal = (string)($item['texto_literal'] ?? '');
+    $objetivo = $valor . ' ' . $literal;
+
+    if (preg_match('/[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/u', $objetivo)) {
+        return ['ok' => false, 'regla' => 'VR-9', 'motivo' => "VR-9: El valor o texto literal contiene un correo electrónico"];
+    }
+    if (preg_match('/(?:\+?51[\s\-]*)?9(?:[\dXx][\s\-]*){8}\b/u', $objetivo) || preg_match('/(\+?\d[\d\s\-\(\)]{7,}\d)/u', $objetivo)) {
+        return ['ok' => false, 'regla' => 'VR-9', 'motivo' => "VR-9: El valor o texto literal contiene un número de celular o teléfono"];
+    }
+    return ['ok' => true];
+}
+
+/**
  * Clasifica familia funcional y nivel de un cargo según palabras clave.
  */
 function inferir_familia_y_nivel(string $titulo): array {
@@ -148,7 +166,7 @@ function inferir_familia_y_nivel(string $titulo): array {
     $familia = 'Compras de bienes';
     if (preg_match('/almac[eé]n|material|inventario|warehouse|inventory|log[ií]stica/u', $t)) {
         $familia = 'Materiales y almacenes';
-    } elseif (preg_match('/mantenimiento|ingenier|planta|maintenance|engineer|reliability|reliability/u', $t)) {
+    } elseif (preg_match('/mantenimiento|ingenier|planta|maintenance|engineer|reliability/u', $t)) {
         $familia = 'Mantenimiento e ingeniería';
     }
 
@@ -163,7 +181,7 @@ function inferir_familia_y_nivel(string $titulo): array {
 }
 
 /**
- * Orquestador completo: ejecuta VR-1..VR-8 sobre la salida JSON de Gemini y guarda los registros válidos.
+ * Orquestador completo: ejecuta VR-1..VR-9 sobre la salida JSON de Gemini y guarda los registros válidos.
  */
 function procesar_extraccion_verificada(PDO $pdo, int $fuente_id, int $org_id, string $texto_fuente, array $respuesta_ia): array {
     $resumen = [
@@ -182,10 +200,11 @@ function procesar_extraccion_verificada(PDO $pdo, int $fuente_id, int $org_id, s
     foreach ($afirmaciones as $item) {
         if (!is_array($item)) continue;
 
-        // Ejecutar VR-1 a VR-6 en cascada
+        // Ejecutar VR-1..VR-6 y VR-9 en cascada
         $checks = [
             verificar_vr1_esquema($item),
             verificar_vr2_anclaje_literal((string)($item['texto_literal'] ?? ''), $texto_fuente),
+            verificar_vr9_contacto_personal($item),
             verificar_vr3_sin_contacto_personal($item),
             verificar_vr4_vacante_sin_persona($item),
             verificar_vr5_experiencia_no_cargo($item),

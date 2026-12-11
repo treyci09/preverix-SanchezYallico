@@ -107,70 +107,6 @@ def ver_afirmaciones(codigo: str) -> str:
     }, ensure_ascii=False, default=str, indent=2)
 
 @mcp.tool()
-def ver_vacios(expediente_id: int = 1) -> str:
-    """Ejecuta el auditor determinista sobre las 9 celdas de la matriz (Día 5)."""
-    conn = get_conn()
-    cur = conn.cursor(dictionary=True)
-    cur.execute("""
-        SELECT id, familia_funcional, nivel, aplicabilidad, consulta_es
-        FROM celdas_matriz
-        WHERE expediente_id = %s
-        ORDER BY id ASC
-    """, (expediente_id,))
-    celdas = cur.fetchall()
-
-    vacios = []
-    resumen_celdas = []
-
-    for c in celdas:
-        if c["aplicabilidad"] == "No aplica":
-            estado = "No aplica"
-        else:
-            cur.execute("""
-                SELECT a.estado_evidencia, a.vigencia
-                FROM afirmaciones a
-                JOIN cargos cg ON a.sujeto_tipo = 'cargo' AND a.sujeto_id = cg.id
-                WHERE cg.familia_funcional = %s AND cg.nivel = %s AND a.es_historico = 0
-            """, (c["familia_funcional"], c["nivel"]))
-            afirms = cur.fetchall()
-            vigentes = [x for x in afirms if x["vigencia"] != "histórico"]
-
-            if not vigentes:
-                estado = "Sin evidencia"
-            elif any(x["estado_evidencia"] in ("Confirmado por el cliente", "Corroborado por fuentes independientes") and x["vigencia"] == "vigente con evidencia" for x in vigentes):
-                estado = "Con evidencia del cliente"
-            elif any(x["estado_evidencia"] in ("Reportado por tercero", "Declarado por el profesional", "Validado por el usuario") for x in vigentes):
-                estado = "Evidencia parcial"
-            else:
-                estado = "Solo sugerida"
-
-        item = {
-            "celda": f"{c['familia_funcional']} × {c['nivel']}",
-            "estado": estado
-        }
-        resumen_celdas.append(item)
-
-        if estado in ("Sin evidencia", "Solo sugerida", "Evidencia parcial"):
-            vacios.append({
-                "celda": item["celda"],
-                "estado": estado,
-                "motivo": f"La celda se encuentra en estado '{estado}' sin confirmación directa del cliente.",
-                "tarea_correctiva": f"Investigar y verificar cargos de {c['familia_funcional']} ({c['nivel']}). Consulta sugerida: {c['consulta_es']}"
-            })
-
-    cur.close()
-    conn.close()
-
-    resultado = {
-        "expediente_id": expediente_id,
-        "celdas": resumen_celdas,
-        "vacios": vacios
-    }
-    if not vacios:
-        resultado["mensaje_cierre"] = "Sin vacíos detectados en las fuentes registradas; esto no prueba que no existan otros cargos"
-    return json.dumps(resultado, ensure_ascii=False, indent=2)
-
-@mcp.tool()
 def ver_expediente(expediente_id: int = 1) -> str:
     """Devuelve la ficha del expediente y las acciones R01 (Día 5)."""
     conn = get_conn()
@@ -188,5 +124,69 @@ def ver_expediente(expediente_id: int = 1) -> str:
     conn.close()
     return json.dumps({"expediente": exp, "acciones": acciones}, ensure_ascii=False, default=str, indent=2)
 
+@mcp.tool()
+def ver_vacios(expediente_id: int = 1) -> str:
+    """Evalúa de forma determinista (sin IA) las 9 celdas de la matriz y devuelve vacíos y tareas correctivas."""
+    conn = get_conn()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT id, organizacion_id FROM expedientes WHERE id = %s", (expediente_id,))
+    exp = cur.fetchone()
+    if not exp:
+        cur.close()
+        conn.close()
+        return json.dumps({"error": f"Expediente {expediente_id} no encontrado"}, ensure_ascii=False)
+
+    cur.execute("SELECT * FROM celdas_matriz WHERE expediente_id = %s ORDER BY id ASC", (expediente_id,))
+    celdas = cur.fetchall()
+
+    cur.execute("SELECT * FROM cargos WHERE organizacion_id = %s", (exp["organizacion_id"],))
+    cargos = cur.fetchall()
+
+    cur.execute("SELECT * FROM afirmaciones WHERE sujeto_tipo = 'cargo' AND es_historico = 0")
+    afirmaciones = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    vacios = []
+    resumen_celdas = []
+    for c in celdas:
+        if c["aplicabilidad"] == "No aplica":
+            estado = "No aplica"
+        else:
+            c_ids = [cg["id"] for cg in cargos if cg["familia_funcional"] == c["familia_funcional"] and cg["nivel"] == c["nivel"]]
+            afs = [a for a in afirmaciones if a["sujeto_id"] in c_ids and a["vigencia"] != "histórico"]
+            if not afs:
+                estado = "Sin evidencia"
+            elif any(a["estado_evidencia"] in ("Confirmado por el cliente", "Corroborado por fuentes independientes") and a["vigencia"] == "vigente con evidencia" for a in afs):
+                estado = "Con evidencia del cliente"
+            elif all(a["estado_evidencia"] in ("Sugerido por PREVERIX", "Pendiente o en conflicto") for a in afs):
+                estado = "Solo sugerida"
+            else:
+                estado = "Evidencia parcial"
+
+        item = {
+            "celda": f"{c['familia_funcional']} — {c['nivel']}",
+            "estado": estado,
+        }
+        if estado not in ("No aplica", "Con evidencia del cliente"):
+            item["motivo"] = f"Celda en estado '{estado}'."
+            item["tarea_correctiva"] = f"Ejecutar consulta prevista: {c['consulta_es']}"
+            vacios.append(item)
+        resumen_celdas.append(item)
+
+    cierre = (
+        "Sin vacíos detectados en las fuentes registradas; esto no prueba que no existan otros cargos"
+        if not vacios
+        else f"Se detectaron {len(vacios)} vacío(s) en la matriz."
+    )
+    return json.dumps({
+        "expediente_id": expediente_id,
+        "total_vacios": len(vacios),
+        "mensaje_cierre": cierre,
+        "vacios": vacios,
+        "celdas": resumen_celdas,
+    }, ensure_ascii=False, indent=2)
+
 if __name__ == "__main__":
     mcp.run()
+    
