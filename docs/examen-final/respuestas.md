@@ -93,3 +93,35 @@
 
 #### Defensa ejecutiva ante el cliente (máximo 150 palabras)
 > Este Plan R01 de 7 pasos prioriza el ingreso formal de PREVERIX mediante canales institucionales verificados, comenzando por el alta en el portal oficial de proveedores de Minera Las Bambas (`AF-1`, `CRG-01`) y la homologación de seguridad, calidad y medio ambiente (`AF-2`, `AF-25`), ambos respaldados con estado **Confirmado por el cliente**. A diferencia de propuestas comerciales genéricas, cada paso separa explícitamente la **pertinencia** estratégica para paneles FRP de la **confianza** documental: los contactos directos con áreas de compras y contratos (`C-03`, `AF-6`) o portafolio homologado (`C-02`, `AF-5`) se ejecutan por vía oficial, mientras que los frentes con evidencia preliminar o en revisión —como ensayos ASTM (`C-09`, *Sugerido por PREVERIX*) y validación anticorrosiva en planta (`C-08`, *Pendiente o en conflicto*)— se plantean estrictamente como tareas internas de verificación previa. El plan incluye advertencia explícita de no garantía de cotización y respeta los vacíos detectados por el auditor.
+
+### 3.c Respuesta ante el pedido del gerente comercial de eliminar los pasos de verificación
+- **Paso de verificación citado de `docs/examen-final/plan_r01.json`:** **Paso 3** (*«Preparar y adjuntar el dossier técnico y ensayos ASTM de resistencia química y carga estructural para rejillas y tuberías FRP/PRFV»*, dirigido a `C-09`, con `confianza: "Sugerido por PREVERIX"`, `es_verificacion: true`, `simulado: true`, respaldado por `AF-7` y `AF-11`) y **Paso 5** (*«Gestionar la validación técnica del estándar de materiales anticorrosivos para áreas ácidas y de flotación ante la superintendencia de ingeniería de corrosión»*, dirigido a `C-08`, con `confianza: "Pendiente o en conflicto"`, `es_verificacion: true`, `simulado: true`, respaldado por `AF-17` y `AF-18`).
+- **Impacto comercial si se eliminara el Paso 3 (o el Paso 5):** Presentar directamente una oferta comercial de rejillas y tuberías FRP sin validar previamente la compatibilidad química y los estándares anticorrosivos vigentes de la planta concentradora expondría a PREVERIX a presentar una propuesta técnicamente no conforme, perder credibilidad en el proceso de homologación frente al área de ingeniería y sufrir una descalificación temprana en la licitación (RFQ) por ofertar especificaciones asumidas sin sustento documental.
+- **Decisión (Rechazar la eliminación y negociar secuencia):** **Rechazo** eliminar los pasos de verificación del plan y **negoceo** ejecutarlos en paralelo con el alta administrativa (`Paso 1` y `Paso 2`), manteniendo su etiqueta explícita de verificación interna previa antes de cualquier envío comercial al cliente.
+- **Sustento con el principio del Día 5 (Gobernanza y separación entre pertinencia y confianza / evidencia sugerida):** El principio del Día 5 establece que una hipótesis o inferencia (`Sugerido por PREVERIX` o `Pendiente o en conflicto`) jamás puede tratarse como un hecho confirmado ni disparar contacto comercial externo sin validación previa. En `prompts/estratega_v1.md` y en el validador determinista `validarPlanR01()` (`app/agente.php`), todo paso apoyado en evidencia sugerida o en conflicto debe formularse exclusivamente como tarea de verificación interna (`es_verificacion: true`), evitando que el sistema comercialice sobre supuestos no verificados.
+
+---
+
+## Pregunta 4 · Día 6 · Auditoría forense de su propia release (EXF-0332)
+
+### 4.a Comprobaciones forenses ejecutadas
+| Comprobación | Comando / Evidencia ejecutada | Resultado obtenido | Veredicto |
+| :--- | :--- | :--- | :--- |
+| **1. Suite PHPUnit y aislamiento de API en `tests/`** | `C:\xampp\php\php.exe phpunit.phar tests` + `Select-String -Path tests\*.php -Pattern "curl\|generativelanguage\|GEMINI_API_KEY\|groq"` | `OK (1 test, 5 assertions)` en `tests/VerificadorVr9Test.php`; búsqueda de llamadas HTTP o claves en `tests/` devolvió 0 coincidencias. | **Cumple** |
+| **2. Búsqueda de clave API en historial Git** | `git log --all -p -S "AIza"` | Salida vacía (0 coincidencias en todo el historial de commits y ramas). | **Cumple** |
+| **3. Privilegios de usuarios MySQL (`SHOW GRANTS`)** | `SHOW GRANTS FOR 'root'@'localhost'; SHOW GRANTS FOR 'preverix_mcp'@'localhost';` | `preverix_mcp@localhost` posee únicamente `GRANT SELECT ON preverix_db.*`. El usuario aplicativo local `root@localhost` mantiene `ALL PRIVILEGES` en desarrollo. | **Cumple (MCP) / Hallazgo (App local)** |
+| **4. Dirección pública en ventana de incógnito** | Verificación en navegador (`http://localhost:8088/app/directorio.php` y `mapa.php`) | La aplicación opera en servidor local (`localhost:8088`) con la fuente `DEMO-F-EXF-0332` registrada hoy (`2026-12-10`), sin instancia pública desplegada en la nube. | **No cumple (Local-only)** |
+
+### 4.b Corrección de hallazgo y actualización de gobernanza y acta
+- **Hallazgos atendidos:**
+  1. Se documentó en `docs/gobernanza.md` la política de endurecimiento de privilegios (separación entre `preverix_mcp` `SELECT`-only y el futuro usuario aplicativo dedicado `preverix_app` sin `GRANT OPTION` ni permisos globales `ALL PRIVILEGES`) y la brecha de despliegue público.
+  2. Se actualizó `docs/acta-aceptacion.md` con los resultados reales de las 4 auditorías forenses de la release `EXF-0332` y el enlace al flujo de control `n8n/flujo_auditoria.json`.
+- **Commit de corrección:** Registrado con el código de examen `EXF-0332` antes de crear el tag `examen-final`.
+
+
+Pregunta 5 · Transversal · Sus decisiones, no las de la IA (EXF-0332)
+
+5.a Día asignado (`Día 3` — último dígito de matrícula: `2`) · Corrección a salida de IA
+- **Evidencia revisada:** `docs/validacion.md` / `docs/adr/ADR-001-cumplimiento-inv1.md` y el código de `app/verificador.php` y `app/agente.php`.
+- **Qué produjo la IA:** Durante la implementación del flujo de extracción y generación del Plan R01, el modelo generó en dos ocasiones salidas que requerían control determinista:
+  1. En el extractor (`prompts/extractor_v1.md`), tendía a extraer datos de contacto (`correo-personal.pe` y celulares `9XX...`) dentro de la observación de contacto, y en el agente (`app/agente.php`), al generar el JSON del Plan R01, colocó estados de celda del auditor (`'Evidencia parcial'`, `'Con evidencia del cliente'`) dentro del campo `confianza` en lugar de los siete estados válidos de `estado_evidencia` (`'Confirmado por el cliente'`, `'Sugerido por PREVER

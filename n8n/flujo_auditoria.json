@@ -1,0 +1,56 @@
+﻿{
+  "name": "PREVERIX - Auditoria Programada R01 (EXF-0332)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "weeks", "triggerAtDay": [1], "triggerAtHour": 8 }]
+        }
+      },
+      "id": "node-cron-lunes",
+      "name": "Trigger Lunes 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8088/app/auditor.php?exp=1&formato=json",
+        "options": {}
+      },
+      "id": "node-http-auditor",
+      "name": "Consultar Auditor Determinista",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [{ "value1": "={{$json.vacios_criticos}}", "operation": "larger", "value2": 0 }]
+        }
+      },
+      "id": "node-if-vacios",
+      "name": "Evaluar Vacios Criticos",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#alertas-gobernanza-preverix",
+        "text": "Alerta EXF-0332: Expediente con vacios documentales o afirmaciones sin verificar. No se emiten envios comerciales automaticos."
+      },
+      "id": "node-alerta-interna",
+      "name": "Notificar Alerta Interna",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [940, 220]
+    }
+  ],
+  "connections": {
+    "Trigger Lunes 08:00": { "main": [[{ "node": "Consultar Auditor Determinista", "type": "main", "index": 0 }]] },
+    "Consultar Auditor Determinista": { "main": [[{ "node": "Evaluar Vacios Criticos", "type": "main", "index": 0 }]] },
+    "Evaluar Vacios Criticos": { "main": [[{ "node": "Notificar Alerta Interna", "type": "main", "index": 0 }], []] }
+  }
+}
